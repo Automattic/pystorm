@@ -1,5 +1,5 @@
 """
-Enforces the one-runtime-dependency constraint structurally.
+Enforces the runtime dependency list structurally.
 """
 
 import pathlib
@@ -15,10 +15,12 @@ def load_pyproject():
     return tomllib.loads((root / "pyproject.toml").read_text())
 
 
-def test_exactly_one_runtime_dependency():
+def test_runtime_dependencies_are_thriftpy2_and_orjson():
     deps = load_pyproject()["project"]["dependencies"]
-    assert len(deps) == 1, f"expected only thriftpy2, got {deps}"
-    assert deps[0].startswith("thriftpy2")
+
+    names = sorted(dep.split(">=")[0] for dep in deps)
+
+    assert names == ["orjson", "thriftpy2"], f"unexpected dependencies: {deps}"
 
 
 def test_build_backend_is_uv_build():

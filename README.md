@@ -9,7 +9,7 @@ used: the runtime component classes, the topology DSL, a `submit` command that
 talks directly to Nimbus over Thrift, and a `jar` command that assembles the
 topology archive with the standard library.
 
-Target: **Apache Storm 1.2.x**. One runtime dependency: `thriftpy2`.
+Target: **Apache Storm 1.2.x**. Runtime dependencies: `thriftpy2` and `orjson`.
 
 See the [implementation plan](https://gist.github.com/xyu/a0962edd5c79365bbb2dc42699b8d5e5)
 for the full design and rationale. It lives outside the repo because it is a

@@ -5,6 +5,18 @@ import sys
 
 from pystorm_a8c.exceptions import StormWentAwayError
 
+try:
+    import orjson
+
+    # Keeps it working as the standard library does.
+    _ORJSON_OPTIONS = (
+        orjson.OPT_NON_STR_KEYS
+        | orjson.OPT_PASSTHROUGH_DATETIME
+        | orjson.OPT_PASSTHROUGH_DATACLASS
+    )
+except ImportError:
+    orjson = None
+
 log = logging.getLogger(__name__)
 
 # Storm reads every integer in our JSON into a Java Long. A value outside this
@@ -27,6 +39,33 @@ def _replace_out_of_range(value):
     return value
 
 
+def _orjson_default(o):
+    """Keeps behavior compatible with `json` from standard library."""
+    if isinstance(o, bytes):
+        return o.decode("utf-8")
+
+    if isinstance(o, tuple):
+        return list(o)
+
+    raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
+
+
+def _dumps(value, encoder):
+    if encoder == "json":
+        return json.dumps(value, cls=_SimpleJSONCompatibleEncoder)
+
+    return orjson.dumps(value, default=_orjson_default, option=_ORJSON_OPTIONS).decode(
+        "utf-8"
+    )
+
+
+def _loads(text, encoder):
+    if encoder == "json":
+        return json.loads(text)
+
+    return orjson.loads(text)
+
+
 class _SimpleJSONCompatibleEncoder(json.JSONEncoder):
     """simplejson, which pystorm used, decoded bytes as UTF-8; json refuses them."""
 
@@ -43,7 +82,9 @@ class JSONSerializer:
     exactly ``end``.
     """
 
-    def __init__(self, input_stream, output_stream, reader_lock, writer_lock):
+    def __init__(
+        self, input_stream, output_stream, reader_lock, writer_lock, encoder="orjson"
+    ):
         #: Whether a stray ``print()`` would land in Storm's pipe. Recorded
         #: before wrapping, because ``_wrap_stream`` returns a *new* object
         #: that never compares equal to ``sys.stdout``.
@@ -53,6 +94,7 @@ class JSONSerializer:
         self._reader_lock = reader_lock
         self._writer_lock = writer_lock
         self._blank_lines_read = 0
+        self._encoder = encoder if orjson is not None else "json"
 
     @staticmethod
     def _wrap_stream(stream):
@@ -92,13 +134,11 @@ class JSONSerializer:
                         )
                     continue
                 message.append(line)
-        return json.loads("\n".join(message))
+        return _loads("\n".join(message), self._encoder)
 
     def serialize_dict(self, msg_dict):
         """Serialize a message to the multi-lang wire format."""
-        serialized = json.dumps(
-            _replace_out_of_range(msg_dict), cls=_SimpleJSONCompatibleEncoder
-        )
+        serialized = _dumps(_replace_out_of_range(msg_dict), self._encoder)
         return f"{serialized}\nend\n"
 
     def send_message(self, msg_dict):
