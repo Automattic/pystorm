@@ -346,7 +346,7 @@ names and needed the marker.
 ### Pinning
 
 ```
-pystorm-a8c==1.0.3
+pystorm-a8c==1.0.4
 ```
 
 ### Git tags
