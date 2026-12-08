@@ -12,11 +12,13 @@ readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Parse.ly / Automattic" }]
-dependencies = ["thriftpy2>=0.4.11"]
+dependencies = [
+    "thriftpy2>=0.4.11",
+    "orjson>=3.13.0; python_version >= '3.10'",
+]
 
 [project.optional-dependencies]
-# tomli only for 3.9/3.10; tomllib is stdlib from 3.11. Test-only -- this does
-# not touch the one-runtime-dependency rule.
+# tomli only for 3.9/3.10; tomllib is stdlib from 3.11.
 test = [
     "pytest>=7",
     "pytest-cov>=4",
