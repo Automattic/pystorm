@@ -19,25 +19,6 @@ except ImportError:
 
 log = logging.getLogger(__name__)
 
-# Storm reads every integer in our JSON into a Java Long. A value outside this
-# range makes it throw, which kills the worker rather than the one message.
-INT64_MIN = -(2**63)
-INT64_MAX = 2**63 - 1
-
-
-def _replace_out_of_range(value):
-    """Return `value` with every integer Storm cannot read replaced by None."""
-    if isinstance(value, dict):
-        return {k: _replace_out_of_range(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_replace_out_of_range(v) for v in value]
-    # bool is a subclass of int and always serializes to true or false.
-    if isinstance(value, int) and not isinstance(value, bool):
-        if value < INT64_MIN or value > INT64_MAX:
-            log.warning("Replaced integer Storm cannot read with None: %s", value)
-            return None
-    return value
-
 
 def _orjson_default(o):
     """Keeps behavior compatible with `json` from standard library."""
@@ -54,16 +35,24 @@ def _dumps(value, encoder):
     if encoder == "json":
         return json.dumps(value, cls=_SimpleJSONCompatibleEncoder)
 
-    return orjson.dumps(value, default=_orjson_default, option=_ORJSON_OPTIONS).decode(
-        "utf-8"
-    )
+    try:
+        return orjson.dumps(
+            value, default=_orjson_default, option=_ORJSON_OPTIONS
+        ).decode("utf-8")
+    except orjson.JSONEncodeError:
+        # orjson is stricter, so fall back to the standard library.
+        return json.dumps(value, cls=_SimpleJSONCompatibleEncoder)
 
 
 def _loads(text, encoder):
     if encoder == "json":
         return json.loads(text)
 
-    return orjson.loads(text)
+    try:
+        return orjson.loads(text)
+    except orjson.JSONDecodeError:
+        # orjson is stricter, so fall back to the standard library.
+        return json.loads(text)
 
 
 class _SimpleJSONCompatibleEncoder(json.JSONEncoder):
@@ -138,7 +127,7 @@ class JSONSerializer:
 
     def serialize_dict(self, msg_dict):
         """Serialize a message to the multi-lang wire format."""
-        serialized = _dumps(_replace_out_of_range(msg_dict), self._encoder)
+        serialized = _dumps(msg_dict, self._encoder)
         return f"{serialized}\nend\n"
 
     def send_message(self, msg_dict):
